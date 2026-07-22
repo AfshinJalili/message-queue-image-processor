@@ -13,10 +13,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build --workspaces --if-present
-      - run: npx eslint .
-      - run: npm test -w apps/api
-      - run: npm test -w apps/worker
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
       - run: docker compose up -d --build
       - name: Wait for API
         run: |

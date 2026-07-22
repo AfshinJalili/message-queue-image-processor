@@ -99,13 +99,61 @@ export class ImagesService {
   async getJob(id: string) {
     const job = await this.jobs.findOneBy({ id })
     if (!job) throw new NotFoundException('job not found')
+    return this.toView(job)
+  }
 
+  async listJobs(ownerId: string) {
+    const jobs = await this.jobs.find({ where: { ownerId }, order: { createdAt: 'ASC' } })
+    return Promise.all(jobs.map((job) => this.toView(job)))
+  }
+
+  async retry(id: string): Promise<{ jobId: string }> {
+    const job = await this.jobs.findOneBy({ id })
+    if (!job) throw new NotFoundException('job not found')
+    if (job.status !== 'failed') {
+      throw new BadRequestException('only dead-lettered jobs can be retried')
+    }
+
+    await this.jobs.update(id, {
+      status: 'queued',
+      attempts: 0,
+      error: null,
+      finishedAt: null,
+      workerId: null,
+    })
+
+    const event: ImageJobEvent = {
+      jobId: job.id,
+      ownerId: job.ownerId,
+      originalKey: job.originalKey,
+      contentType: job.contentType,
+      scenario: job.scenario,
+      moderation: job.moderation,
+    }
+    try {
+      const { partition, offset } = await this.kafka.publishJob(event)
+      await this.jobs.update(id, { partition, offset: offset ?? null })
+    } catch (err) {
+      this.logger.error(`retry publish failed job=${id}, restoring failed state`, err as Error)
+      await this.jobs.update(id, {
+        status: 'failed',
+        attempts: job.attempts,
+        error: job.error,
+        finishedAt: job.finishedAt,
+        workerId: job.workerId,
+      })
+      throw new InternalServerErrorException('failed to re-enqueue job')
+    }
+
+    return { jobId: job.id }
+  }
+
+  async toView(job: Job) {
     const originalUrl = await this.storage.presignedUrl(ORIGINALS_BUCKET, job.originalKey)
     const processedUrl =
       job.status === 'completed' && job.processedKey
         ? await this.storage.presignedUrl(PROCESSED_BUCKET, job.processedKey)
         : null
-
     return { ...job, originalUrl, processedUrl }
   }
 }

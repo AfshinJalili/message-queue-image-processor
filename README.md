@@ -24,6 +24,10 @@ web (React) ──► api (NestJS) ──► MinIO (originals)
 - Same `ownerId` → same partition → per-owner ordering; different owners process in parallel.
 - 3 attempts with backoff, then the message goes to the DLQ and the job is marked `failed`.
 
+The web app is a teaching surface rather than a status dashboard: it contrasts the synchronous and
+queued designs, walks through the ack lifecycle, plots observed jobs in six partition lanes, names
+the three-replica consumer group, and compares upload order with completion order.
+
 ## Run
 
 ```bash
@@ -49,13 +53,19 @@ Moderation is simulated: choose approve/reject per upload. Rejection is a termin
 
 Upload several images in one batch to watch per-owner ordering: same partition, sequential processing, interleaved with other owners.
 
+For `crash-once`, processing and simulated moderation finish and the deterministic WebP object is
+written before the process exits. The job is not marked terminal and the Kafka offset is not
+committed, so the replacement consumer receives it again. Replaying overwrites `<jobId>.webp`,
+which is why at-least-once delivery still produces exactly one object.
+
 ## Development
 
 ```bash
 npm install
-npm run lint --workspaces
-npm run test --workspaces
-npm run build --workspaces
+npm run lint
+npm run typecheck
+npm run test
+npm run build
 ```
 
 E2E tests (compose must be up): `npm run test:e2e -w apps/api`

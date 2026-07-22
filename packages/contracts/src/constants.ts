@@ -1,6 +1,7 @@
 export const IMAGE_JOBS_TOPIC = 'image-jobs'
 export const IMAGE_JOBS_PARTITIONS = 6
 export const DLQ_TOPIC = 'image-processing.dlq'
+export const WORKERS_GROUP_ID = 'image-workers'
 
 export const ORIGINALS_BUCKET = 'originals'
 export const PROCESSED_BUCKET = 'processed'

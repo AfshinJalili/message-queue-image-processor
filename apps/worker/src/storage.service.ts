@@ -1,23 +1,16 @@
 import { Injectable, OnModuleInit } from '@nestjs/common'
-import { Client } from 'minio'
 import { ORIGINALS_BUCKET, PROCESSED_BUCKET } from '@mqip/contracts'
+import {
+  createObjectStorageClient,
+  ensureObjectStorageBuckets,
+} from '@mqip/platform'
 
 @Injectable()
 export class StorageService implements OnModuleInit {
-  private readonly client = new Client({
-    endPoint: process.env.MINIO_HOST ?? 'localhost',
-    port: Number(process.env.MINIO_PORT ?? 9000),
-    useSSL: false,
-    accessKey: process.env.MINIO_ACCESS_KEY ?? 'minioadmin',
-    secretKey: process.env.MINIO_SECRET_KEY ?? 'minioadmin',
-  })
+  private readonly client = createObjectStorageClient()
 
   async onModuleInit() {
-    for (const bucket of [ORIGINALS_BUCKET, PROCESSED_BUCKET]) {
-      if (!(await this.client.bucketExists(bucket))) {
-        await this.client.makeBucket(bucket)
-      }
-    }
+    await ensureObjectStorageBuckets(this.client)
   }
 
   async getOriginal(key: string): Promise<Buffer> {

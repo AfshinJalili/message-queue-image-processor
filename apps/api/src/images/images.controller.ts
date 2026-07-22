@@ -5,21 +5,37 @@ import {
   Get,
   HttpCode,
   Param,
+  MessageEvent,
   ParseUUIDPipe,
   Post,
+  Query,
+  Sse,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common'
 import { FileInterceptor } from '@nestjs/platform-express'
-import { MAX_UPLOAD_BYTES } from '@mqip/contracts'
+import { Observable } from 'rxjs'
+import {
+  isFailureScenario,
+  isModerationChoice,
+  MAX_UPLOAD_BYTES,
+} from '@mqip/contracts'
 import { ImagesService } from './images.service'
+import { JobEventsService } from './job-events.service'
 
-const SCENARIOS = ['normal', 'crash-once', 'always-fail'] as const
-const MODERATIONS = ['approve', 'reject'] as const
+function validOwnerId(ownerId: string | undefined): string {
+  if (!ownerId || !/^[0-9a-f-]{36}$/i.test(ownerId)) {
+    throw new BadRequestException('ownerId must be a UUID')
+  }
+  return ownerId
+}
 
 @Controller('images')
 export class ImagesController {
-  constructor(private readonly images: ImagesService) {}
+  constructor(
+    private readonly images: ImagesService,
+    private readonly jobEvents: JobEventsService,
+  ) {}
 
   @Post()
   @HttpCode(202)
@@ -31,25 +47,38 @@ export class ImagesController {
     @Body('moderation') moderation: string = 'approve',
   ) {
     if (!file) throw new BadRequestException('file is required')
-    if (!ownerId || !/^[0-9a-f-]{36}$/i.test(ownerId)) {
-      throw new BadRequestException('ownerId must be a UUID')
-    }
-    if (!SCENARIOS.includes(scenario as (typeof SCENARIOS)[number])) {
+    if (!isFailureScenario(scenario)) {
       throw new BadRequestException('invalid scenario')
     }
-    if (!MODERATIONS.includes(moderation as (typeof MODERATIONS)[number])) {
+    if (!isModerationChoice(moderation)) {
       throw new BadRequestException('invalid moderation')
     }
     return this.images.upload({
       buffer: file.buffer,
-      ownerId,
-      scenario: scenario as (typeof SCENARIOS)[number],
-      moderation: moderation as (typeof MODERATIONS)[number],
+      ownerId: validOwnerId(ownerId),
+      scenario,
+      moderation,
     })
+  }
+
+  @Get()
+  listJobs(@Query('ownerId') ownerId: string | undefined) {
+    return this.images.listJobs(validOwnerId(ownerId))
+  }
+
+  @Sse('events')
+  events(): Observable<MessageEvent> {
+    return this.jobEvents.stream()
   }
 
   @Get(':id')
   getJob(@Param('id', ParseUUIDPipe) id: string) {
     return this.images.getJob(id)
+  }
+
+  @Post(':id/retry')
+  @HttpCode(202)
+  retry(@Param('id', ParseUUIDPipe) id: string) {
+    return this.images.retry(id)
   }
 }

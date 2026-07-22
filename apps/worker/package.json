@@ -9,6 +9,8 @@
     "test": "jest --config jest.config.js"
   },
   "dependencies": {
+    "@mqip/contracts": "0.0.1",
+    "@mqip/platform": "0.0.1",
     "@nestjs/common": "^11.1.28",
     "@nestjs/core": "^11.1.28",
     "@nestjs/typeorm": "^11.0.3",

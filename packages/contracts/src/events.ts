@@ -1,5 +1,6 @@
-export type FailureScenario = 'normal' | 'crash-once' | 'always-fail'
-export type ModerationChoice = 'approve' | 'reject'
+import type { FailureScenario, ModerationChoice } from './domain'
+
+export type { FailureScenario, ModerationChoice } from './domain'
 
 export interface ImageJobEvent {
   jobId: string

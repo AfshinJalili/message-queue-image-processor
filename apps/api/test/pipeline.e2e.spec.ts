@@ -1,10 +1,18 @@
 import { randomUUID } from 'crypto'
 import sharp from 'sharp'
 import { Kafka } from 'kafkajs'
-import { DLQ_TOPIC, ImageJobDlqEvent } from '@mqip/contracts'
+import { Client } from 'minio'
+import { DLQ_TOPIC, ImageJobDlqEvent, PROCESSED_BUCKET } from '@mqip/contracts'
 
 const API = process.env.API_URL ?? 'http://localhost:3000'
 const KAFKA_BROKER = process.env.KAFKA_EXTERNAL_BROKER ?? 'localhost:19094'
+const objectStorage = new Client({
+  endPoint: process.env.MINIO_EXTERNAL_HOST ?? 'localhost',
+  port: Number(process.env.MINIO_EXTERNAL_PORT ?? 9000),
+  useSSL: false,
+  accessKey: process.env.MINIO_ACCESS_KEY ?? 'minioadmin',
+  secretKey: process.env.MINIO_SECRET_KEY ?? 'minioadmin',
+})
 
 type JobView = {
   id: string
@@ -15,6 +23,8 @@ type JobView = {
   error: string | null
   processedUrl: string | null
   originalUrl: string
+  createdAt: string
+  finishedAt: string | null
 }
 
 async function makeImage(): Promise<Buffer> {
@@ -55,6 +65,15 @@ async function waitForTerminal(id: string, timeoutMs = 90000): Promise<JobView> 
   }
 }
 
+async function processedObjectsFor(jobId: string): Promise<string[]> {
+  const names: string[] = []
+  const objects = objectStorage.listObjectsV2(PROCESSED_BUCKET, `${jobId}.webp`, true)
+  for await (const object of objects) {
+    if (object.name) names.push(object.name)
+  }
+  return names
+}
+
 describe('image pipeline e2e (compose stack must be running)', () => {
   it('normal upload completes with a processed webp', async () => {
     const jobId = await upload(randomUUID(), 'normal')
@@ -83,6 +102,7 @@ describe('image pipeline e2e (compose stack must be running)', () => {
     expect(job.status).toBe('completed')
     expect(job.attempts).toBeGreaterThanOrEqual(2)
     expect(job.processedUrl).toContain('.webp')
+    expect(await processedObjectsFor(jobId)).toEqual([`${jobId}.webp`])
   })
 
   it('always-fail exhausts retries, lands in DLQ, job marked failed', async () => {
@@ -123,5 +143,13 @@ describe('image pipeline e2e (compose stack must be running)', () => {
     const jobs = await Promise.all(ids.map((id) => waitForTerminal(id)))
     expect(new Set(jobs.map((j) => j.partition)).size).toBe(1)
     expect(jobs.every((j) => j.status === 'completed')).toBe(true)
+    expect(jobs.map((job) => Number(job.offset))).toEqual(
+      [...jobs].map((job) => Number(job.offset)).sort((left, right) => left - right),
+    )
+    expect(jobs.map((job) => new Date(job.finishedAt!).getTime())).toEqual(
+      [...jobs]
+        .map((job) => new Date(job.finishedAt!).getTime())
+        .sort((left, right) => left - right),
+    )
   })
 })

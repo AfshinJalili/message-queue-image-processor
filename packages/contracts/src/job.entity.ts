@@ -1,7 +1,7 @@
-import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm'
-import type { FailureScenario, ModerationChoice } from './events'
+import { Column, CreateDateColumn, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm'
+import type { FailureScenario, JobStatus, ModerationChoice } from './domain'
 
-export type JobStatus = 'queued' | 'processing' | 'completed' | 'failed' | 'rejected'
+export type { JobStatus } from './domain'
 
 @Entity('jobs')
 export class Job {
@@ -49,6 +49,9 @@ export class Job {
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  updatedAt!: Date
 
   @Column({ type: 'timestamptz', nullable: true })
   processingStartedAt!: Date | null
