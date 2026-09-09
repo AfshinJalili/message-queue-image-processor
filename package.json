@@ -1,6 +1,24 @@
 {
   "name": "message-queue-image-processor",
   "private": true,
+  "description": "Kafka-backed async image pipeline: partition ordering, consumer groups, retries, and a dead-letter queue.",
+  "license": "MIT",
+  "author": "Afshin Jalili",
+  "homepage": "https://github.com/AfshinJalili/message-queue-image-processor#readme",
+  "bugs": {
+    "url": "https://github.com/AfshinJalili/message-queue-image-processor/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AfshinJalili/message-queue-image-processor.git"
+  },
+  "keywords": [
+    "kafka",
+    "message-queue",
+    "nestjs",
+    "system-design",
+    "docker"
+  ],
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -10,7 +28,11 @@
     "build:shared": "npm run build -w @mqip/contracts && npm run build -w @mqip/platform",
     "lint": "eslint .",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w apps/api"
+  },
+  "engines": {
+    "node": ">=24"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
